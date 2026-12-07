@@ -122,6 +122,12 @@ namespace PolarniteAudit
                     if (NoAvProduct(s))
                     {
                         // NinjaOne's way of saying no antivirus product is installed or reporting.
+                        if (LocalDefenderOn())
+                        {
+                            // NinjaOne often does not report Defender on servers; the local check shows it running.
+                            avTable.Add("None reported (Microsoft Defender on locally)", new Cell("NONE", Severity.Info), new Cell(defs, Severity.Unknown), J.FormatDateTime(Ninja.Time(J.Get(s, "timestamp"))));
+                            continue;
+                        }
                         avTable.Add("None reported", new Cell("NONE", Severity.Critical), new Cell(defs, Severity.Unknown), J.FormatDateTime(Ninja.Time(J.Get(s, "timestamp"))));
                         Add("ninja-av-off-" + J.Str(s, "productName"), Severity.Critical, "Security", "No antivirus is installed or reporting (NinjaOne)",
                             "NinjaOne sees no antivirus product on this server. Huntress is EDR, not antivirus. Install or re-enable antivirus (Defender or the managed product).");
@@ -144,10 +150,10 @@ namespace PolarniteAudit
                     Add("ninja-av-threats", Severity.Critical, "Security", J.Plural(open.Count, "antivirus threat is", "antivirus threats are") + " not resolved (NinjaOne)",
                         string.Join("; ", open.Take(4).Select(t => J.Str(t, "name") + " (" + J.Str(t, "status").ToLowerInvariant() + ")").ToArray()) + ".");
                 ninjaAvLine = av.Count > 0
-                    ? string.Join(", ", av.Select(s => NoAvProduct(s) ? "no antivirus reported" : J.Str(s, "productName") + " " + J.Str(s, "productState").ToLowerInvariant()).ToArray()) + "; " +
+                    ? string.Join(", ", av.Select(s => NoAvProduct(s) ? (LocalDefenderOn() ? "Microsoft Defender on (local check; NinjaOne reports none)" : "no antivirus reported") : J.Str(s, "productName") + " " + J.Str(s, "productState").ToLowerInvariant()).ToArray()) + "; " +
                       (open.Count > 0 ? open.Count + " unresolved threat(s)" : threats.Count > 0 ? threats.Count + " threat(s) in 30 days, all resolved" : "no threats in 30 days") + " (NinjaOne)"
                     : null;
-                ninjaAvOk = open.Count == 0 && av.All(s => Regex.IsMatch(J.Str(s, "productState"), "^(ON|ENABLED|RUNNING)$", RegexOptions.IgnoreCase));
+                ninjaAvOk = open.Count == 0 && av.All(s => (NoAvProduct(s) && LocalDefenderOn()) || Regex.IsMatch(J.Str(s, "productState"), "^(ON|ENABLED|RUNNING)$", RegexOptions.IgnoreCase));
             }
 
             foreach (object e in J.List(J.Get(n, "Errors")))
@@ -166,6 +172,13 @@ namespace PolarniteAudit
 
         private string ninjaAvLine;
         private bool ninjaAvOk;
+
+        /// <summary>True when the local Get-MpComputerStatus check shows Defender antivirus and real-time protection on.</summary>
+        private bool LocalDefenderOn()
+        {
+            CheckResult d = C("Defender");
+            return d.Ok && d.First != null && J.Bool(d.First, "AntivirusEnabled") == true && J.Bool(d.First, "RealTimeProtectionEnabled") == true;
+        }
 
         /// <summary>NinjaOne returns a row with product "NONE" (or no name) when no antivirus is installed.</summary>
         private static bool NoAvProduct(object s)

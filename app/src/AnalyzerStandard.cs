@@ -185,6 +185,7 @@ namespace PolarniteAudit
             {
                 bool selfSigned = J.Bool(cert, "SelfSigned") == true, rdp = J.Bool(cert, "UsedForRdp") == true;
                 if (selfSigned || J.Bool(cert, "HasPrivateKey") != true) continue; // self-signed RDP/WinRM certificates renew themselves
+                if (AutoRenewingIssuer(J.Str(cert, "Issuer"))) continue; // Entra ID / Intune device certificates renew themselves
                 DateTime? notAfter = J.Date(cert, "NotAfter");
                 if (!notAfter.HasValue) continue;
                 int days = (int)Math.Floor((notAfter.Value - now).TotalDays);
@@ -204,6 +205,12 @@ namespace PolarniteAudit
             }
             if (problems == 0) Add("certs-ok", Severity.Pass, "Security", "No certificates expiring within 30 days", "");
             SectionNamed("Security").Blocks.Add(table);
+        }
+
+        /// <summary>Certificates that Windows renews on its own: Entra ID device and P2P certificates, and the Intune MDM device certificate.</summary>
+        internal static bool AutoRenewingIssuer(string issuer)
+        {
+            return Regex.IsMatch(issuer ?? "", @"CN=MS-Organization-(P2P-)?Access|CN=Microsoft Intune MDM Device CA", RegexOptions.IgnoreCase);
         }
 
         // ------------------------------------------------------------ hardening

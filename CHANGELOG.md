@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-07 - fewer false criticals
+- Certificates issued by MS-Organization-Access / MS-Organization-P2P-Access (Entra ID) or Microsoft Intune MDM Device CA are no longer flagged as expiring - Windows renews them on its own.
+- NinjaOne reporting no antivirus is no longer a critical when the local check shows Microsoft Defender antivirus and real-time protection on (NinjaOne often doesn't report Defender on servers). The NinjaOne table shows "None reported (Microsoft Defender on locally)".
+
 ## 2026-12-07 - unattended audits (--auto), automatic scheduled submit, NinjaOne script
 - New `--auto` mode: collect, NinjaOne data, overrides, auto-answered checks, PDF and ticket email through the same Submit code as the button. Skips a month that was already submitted unless `--force`; `--draft-only`, `--summary <file>`, `--pickup <dir>` and `--source` options. Exit 0 done, 1 failed, 2 already submitted, 3 app open.
 - Scheduled runs can submit automatically: Settings checkbox *Submit the ticket automatically after a scheduled run*, overridden by the NinjaOne field `auditAutoSubmit`. Off by default, so existing schedules still only save drafts.
