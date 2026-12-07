@@ -186,6 +186,7 @@ namespace PolarniteAudit
         public string EntraTenant = "";
         public string TenantSource = "";   // "Entra join" or "Microsoft 365 sign-in"
         public string NinjaOrganization = "";
+        public string NinjaDeviceId = "";   // NinjaOne device id when this server was matched (for the ticket footer and RMM scripts)
 
         /// <summary>Client name for the ticket: the NinjaOne organization, else the Entra tenant.</summary>
         public string ClientName { get { return NinjaOrganization.Length > 0 ? NinjaOrganization : EntraTenant; } }

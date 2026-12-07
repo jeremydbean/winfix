@@ -41,7 +41,10 @@ namespace PolarniteAudit
     {
         /// <summary>
         ///   (no args)                          GUI
-        ///   --scheduled                        collect and save a draft (used by the monthly task)
+        ///   --scheduled                        monthly task: collect and save a draft, or submit when "Submit automatically" is on
+        ///   --auto [--force] [--draft-only] [--summary &lt;file&gt;] [--pickup &lt;dir&gt;]
+        ///                                      unattended audit for RMM scripts: collect, analyse and submit the ticket exactly as the
+        ///                                      Submit button would (exit 0 done, 1 failed, 2 already submitted this month, 3 the app is open)
         ///   --render &lt;report.json&gt; &lt;dir&gt;      test: write PDF, email bodies and an .eml for a sample-completed draft
         ///   --screenshot &lt;report.json&gt; &lt;dir&gt;  test: save PNGs of the main window tabs
         ///   --update                           download the newest build from GitHub and replace this exe (for RMM scripts; exit 0 updated, 2 already current, 1 failed)
@@ -54,6 +57,7 @@ namespace PolarniteAudit
             try
             {
                 if (mode == "--scheduled") return Workflow.RunScheduled();
+                if (mode == "--auto") return Workflow.RunAuto(ParseAuto(args));
                 if (mode == "--update") return Updater.UpdateFromCommandLine();
                 if (mode == "--ninja-test" && args.Length >= 3) return NinjaTest(args[1], args[2], args.Length >= 4 ? args[3] : "");
                 if (mode == "--ninja-resume-test" && args.Length >= 3) return NinjaResumeTest(args[1], args[2]);
@@ -185,6 +189,22 @@ namespace PolarniteAudit
             return 0;
         }
 
+        private static Workflow.AutoOptions ParseAuto(string[] args)
+        {
+            var o = new Workflow.AutoOptions();
+            for (int i = 1; i < args.Length; i++)
+            {
+                string a = args[i].ToLowerInvariant();
+                if (a == "--force") o.Force = true;
+                else if (a == "--draft-only") o.Submit = false;
+                else if (a == "--summary" && i + 1 < args.Length) o.SummaryFile = args[++i];
+                else if (a == "--pickup" && i + 1 < args.Length) o.PickupDirectory = args[++i];
+                else if (a == "--source" && i + 1 < args.Length) o.Source = args[++i];
+                else throw new ArgumentException("Unknown --auto option: " + args[i]);
+            }
+            return o;
+        }
+
         /// <summary>Writes whether the ticket email can be sent from this computer (no values, nothing sent). Exit 0 = ready.</summary>
         private static int MailCheck(string outFile)
         {
@@ -196,6 +216,9 @@ namespace PolarniteAudit
             sb.AppendLine("NinjaOne agent: " + (NinjaFields.AgentPresent ? "found" : "not found"));
             sb.AppendLine("SMTP username: " + (NinjaFields.Value(NinjaFields.SmtpUser).Length > 0 ? "from NinjaOne" : s.SmtpUser.Length > 0 ? "from Settings" : "missing"));
             sb.AppendLine("SMTP password: " + (NinjaFields.Value(NinjaFields.SmtpPassword).Length > 0 ? "from NinjaOne" : s.SmtpPassword.Length > 0 ? "from Settings" : "missing"));
+            bool? autoField = AppSettings.AutoSubmitFromNinja;
+            sb.AppendLine("Submit automatically after scheduled runs: " + (s.EffectiveAutoSubmit ? "on" : "off") +
+                          (autoField.HasValue ? " (NinjaOne field " + NinjaFields.AutoSubmit + ")" : " (Settings)"));
             sb.AppendLine(p.Count == 0 ? "Ready to send." : "Not ready:\r\n- " + string.Join("\r\n- ", p.ToArray()));
             File.WriteAllText(outFile, sb.ToString(), Encoding.UTF8);
             return p.Count == 0 ? 0 : 1;

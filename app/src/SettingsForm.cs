@@ -11,7 +11,7 @@ namespace PolarniteAudit
         private TextBox txtNinjaHost, txtNinjaClient;
         private TextBox txtCompany, txtTo, txtFrom, txtFromName, txtHost, txtUser, txtPassword, txtSubject, txtTenant, txtAgents, txtTime;
         private NumericUpDown numPort, numDay;
-        private CheckBox chkTls, chkClearPassword, chkDeep, chkOnline, chkExposure;
+        private CheckBox chkTls, chkClearPassword, chkDeep, chkOnline, chkExposure, chkAutoSubmit;
         private Label lblSchedule, lblPasswordState;
         private Button btnTest, btnSchedule, btnUnschedule, btnOk, btnCancel;
 
@@ -119,6 +119,11 @@ namespace PolarniteAudit
             Row("", chkOnline, null);
             chkExposure = new CheckBox { Text = "Internet exposure check (sends this site's public IP to ipify.org and Shodan InternetDB)", AutoSize = true, MaximumSize = new Size(420, 0) };
             Row("", chkExposure, "Looks up which ports Shodan has seen open on the site's public IP and fills in the exposure manual check. Off by default because it shares the client's IP with third parties.");
+            chkAutoSubmit = new CheckBox { Text = "Submit the ticket automatically after a scheduled run", AutoSize = true, MaximumSize = new Size(420, 0) };
+            bool? autoField = AppSettings.AutoSubmitFromNinja;
+            Row("", chkAutoSubmit, autoField.HasValue
+                ? "Set by the NinjaOne field " + NinjaFields.AutoSubmit + " (" + (autoField.Value ? "on" : "off") + "), which overrides this box."
+                : "Turn on once this server's findings have been reviewed and accepted. Manual checks the evidence can't answer are sent as Not checked. The NinjaOne field " + NinjaFields.AutoSubmit + " (true/false) overrides this box.");
             var schedButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
             btnSchedule = new Button { Text = "Create / update schedule", AutoSize = true };
             btnUnschedule = new Button { Text = "Remove schedule", AutoSize = true };
@@ -130,7 +135,7 @@ namespace PolarniteAudit
             var note = new Label
             {
                 AutoSize = true, MaximumSize = new Size(420, 0), ForeColor = MainForm.MutedText,
-                Text = "Scheduled runs collect the audit as SYSTEM and save it as a draft. Nothing is emailed until a technician completes the manual checks and presses Submit ticket. The app copies itself to C:\\ProgramData\\PolarniteServerAudit\\bin for the task."
+                Text = "Scheduled runs collect the audit as SYSTEM. Without automatic submit they save a draft and nothing is emailed until a technician presses Submit ticket; with it, the ticket is sent once a month exactly as Submit ticket would send it. The app copies itself to C:\\ProgramData\\PolarniteServerAudit\\bin for the task."
             };
             Row("", note, null);
 
@@ -172,6 +177,7 @@ namespace PolarniteAudit
             chkDeep.Checked = s.DeepAudit;
             chkOnline.Checked = s.OnlineUpdateScan;
             chkExposure.Checked = s.ExternalExposureCheck;
+            chkAutoSubmit.Checked = s.AutoSubmit;
         }
 
         /// <summary>Copies the form into a settings object (starting from the saved one so unknown fields survive).</summary>
@@ -198,6 +204,7 @@ namespace PolarniteAudit
             s.DeepAudit = chkDeep.Checked;
             s.OnlineUpdateScan = chkOnline.Checked;
             s.ExternalExposureCheck = chkExposure.Checked;
+            s.AutoSubmit = chkAutoSubmit.Checked;
             s.LastTechnician = original.LastTechnician;
             return s;
         }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-07 - unattended audits (--auto), automatic scheduled submit, NinjaOne script
+- New `--auto` mode: collect, NinjaOne data, overrides, auto-answered checks, PDF and ticket email through the same Submit code as the button. Skips a month that was already submitted unless `--force`; `--draft-only`, `--summary <file>`, `--pickup <dir>` and `--source` options. Exit 0 done, 1 failed, 2 already submitted, 3 app open.
+- Scheduled runs can submit automatically: Settings checkbox *Submit the ticket automatically after a scheduled run*, overridden by the NinjaOne field `auditAutoSubmit`. Off by default, so existing schedules still only save drafts.
+- `tools/Invoke-PolarniteAudit.ps1`: NinjaOne script (System) that installs/updates the exe in ProgramData\PolarniteServerAudit\bin, runs `--auto` and prints the summary.
+- Ticket email text lists best-practice findings too, and both parts end with an `AUDIT-META` line (server, month, source, NinjaOne device id and organization, counts, versions).
+- NinjaOne reporting no antivirus product ("NONE") now reads "No antivirus is installed or reporting (NinjaOne)" instead of "NONE is  (NinjaOne)". The finding key is unchanged, so existing overrides still apply.
+- Unattended runs don't overwrite the technician name the app pre-fills.
+- GitHub Action builds the exe on Windows, tests the submit path and `--auto`, and commits the exe and latest.json so they match the source.
+
 ## 2026-11-25 - fix: NinjaOne fields read as empty
 - ninjarmm-cli writes straight to the console unless given --direct-out, so the app captured nothing and reported the smtp2go fields as empty although NinjaOne had values (confirmed on FLF-SERVER). The app now calls it with --direct-out and retries without it for older agents.
 

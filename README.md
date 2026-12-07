@@ -17,6 +17,8 @@ Windows maintenance, audit and diagnostic tools for MSP monthly server work.
 2. First run: **Settings & schedule** to set SMTP (and optionally a monthly schedule).
 3. **Run audit**, review **Findings**, complete **Manual checks**, then **Submit ticket**.
 
+Unattended: run [`tools/Invoke-PolarniteAudit.ps1`](tools/Invoke-PolarniteAudit.ps1) from NinjaOne (as System), or turn on **Submit automatically** for the monthly schedule. See [Unattended runs](app/README.md#unattended-runs-from-ninjaone---auto).
+
 Details, data locations and build instructions: [app/README.md](app/README.md).
 
 ## Audit collector on its own

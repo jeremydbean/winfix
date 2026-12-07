@@ -57,6 +57,7 @@ The app reads these NinjaOne **device custom fields** (normal text fields, set o
 | --- | --- |
 | `smtp2goUsername`, `smtp2goPassword`, `smtp2goFromAddress` | Sending the ticket email (SMTP2GO; host `mail.smtp2go.com`, port 2525 with TLS and From `jeremy@polarnite.com` are the app defaults, so `smtp2goFromAddress` is optional) |
 | `ninjaApiClientId`, `ninjaApiClientSecret` | NinjaOne API key (an *API Services* client app with the Monitoring scope and Client credentials grant): NinjaOne data is pulled without anyone signing in, including in scheduled runs |
+| `auditAutoSubmit` | `true` / `false`: scheduled runs submit the ticket automatically (overrides the Settings checkbox) |
 
 The fields are named after the service, so other tools can use them too. They are plain text, so any NinjaOne technician can see the values, and anyone with administrator rights on a server can read them through the agent. **Settings** shows which values came from NinjaOne. (Secure fields can't be used: NinjaOne only releases those to its own automation scripts.)
 
@@ -111,13 +112,43 @@ critical/warning counts, new and resolved findings, a disk-full forecast per dri
 
 For RMM scripts: `PolarniteServerAuditTool.exe --update` updates without opening the app (exit code 0 updated, 2 already current, 1 failed; details in the app log).
 
-Publishing an update = run `.uild.ps1` and commit both `dist\PolarniteServerAuditTool.exe` and `dist\latest.json`. GitHub's raw-file cache can take up to 5 minutes to serve the new files. Anyone who can push to this repository can ship code to every server that updates, so protect the `main` branch (and consider signing the exe).
+Publishing an update: push the source change. The **Build Server Audit Tool** GitHub Action builds the exe on Windows with `build.ps1`, runs the tests (sample render and an unattended `--auto` run) and commits `dist\PolarniteServerAuditTool.exe` and `dist\latest.json` back to the branch, so the exe always matches the source. Building locally (`.\build.ps1`) and committing both files still works; the Action skips a branch whose committed exe is already newer than the source. GitHub's raw-file cache can take up to 5 minutes to serve the new files. Anyone who can push to this repository can ship code to every server that updates, so protect the `main` branch (and consider signing the exe).
 
 ### Scheduled runs
 
-The scheduled task runs as SYSTEM and **only collects**. It saves the result as a draft and sends nothing.
+The scheduled task runs as SYSTEM. By default it **only collects**: it saves the result as a draft and sends nothing.
 The next time a technician opens the app, the draft loads with a yellow banner. Complete the manual
 checks and press **Submit ticket**. Last month's notes are pre-filled; statuses reset to *Not checked*.
+
+**Submit automatically** (Settings, under the schedule): the scheduled run submits the ticket itself, once a month, through the
+same steps as **Submit ticket**. Turn it on once a server's findings have been reviewed and the ones that won't be fixed are
+set to *Accepted*. The NinjaOne text field `auditAutoSubmit` (`true`/`false`, set per organization or device) overrides the
+checkbox, so a whole client can be switched on from NinjaOne. Manual checks the evidence can't answer are sent as *Not checked*,
+and NinjaOne data needs the API key in the NinjaOne fields (see below).
+
+### Unattended runs from NinjaOne (`--auto`)
+
+`PolarniteServerAuditTool.exe --auto` runs a whole audit with no window: collect, add NinjaOne data, apply this server's
+overrides, answer the manual checks the evidence can answer, build the PDF and email the ticket — the same code path as the
+**Submit ticket** button, so the ticket, history and next month's comparison are identical. A draft a technician has started this
+month keeps their answers and notes.
+
+| Option | |
+| --- | --- |
+| `--summary <file>` | Writes a summary for RMM output: a first line `SUMMARY \| <server> \| <client> \| <month> \| SUBMITTED \| …`, then the critical and warning findings. |
+| `--draft-only` | Collect and save a draft for a technician; send nothing. |
+| `--force` | Submit even though this month was already submitted (by default a second run is skipped, so there are no duplicate tickets). |
+| `--pickup <dir>` | Write the email as an `.eml` file instead of sending it (testing). |
+| `--source <name>` | Recorded on the draft and in the ticket footer (default `Automated`). |
+
+Exit codes: 0 submitted (or draft saved), 1 failed, 2 already submitted this month, 3 the app is open on the server.
+
+[`tools/Invoke-PolarniteAudit.ps1`](../tools/Invoke-PolarniteAudit.ps1) is the NinjaOne script (run as System): it installs or updates
+the exe in `C:\ProgramData\PolarniteServerAudit\bin` (checking the SHA-256 in `latest.json`), runs `--auto` and prints the summary.
+Script variables: `auditMode` = `submit` (default) or `draft`, `force` = `true`/`false`.
+
+The ticket's text part lists every finding (best-practice items included) and ends with a line for tools that pick the ticket up:
+`AUDIT-META server=…; month=…; source=…; ninjaDeviceId=…; ninjaOrg=…; critical=…; warnings=…; bestPractice=…; accepted=…; collector=…; app=…`.
 
 ## Where things are kept
 
