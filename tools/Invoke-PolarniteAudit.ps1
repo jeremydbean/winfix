@@ -69,7 +69,7 @@ try {
         exit 1
     }
     $code = $p.ExitCode
-    if (Test-Path $summary) { Get-Content $summary | Write-Output; Remove-Item $summary -Force -ErrorAction SilentlyContinue }
+    if (Test-Path $summary) { Get-Content $summary -Encoding UTF8 | Write-Output; Remove-Item $summary -Force -ErrorAction SilentlyContinue }
     else { Write-Output "SUMMARY | $env:COMPUTERNAME | FAILED | no summary written (exit $code); see $root\logs" }
     exit $code
 }
