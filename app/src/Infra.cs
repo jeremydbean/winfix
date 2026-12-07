@@ -137,6 +137,7 @@ namespace PolarniteAudit
         public int ScheduleDay = 1;
         public string ScheduleTime = "06:00";
         public int KeepRunsMonths = 6;
+        public bool AutoSubmit = false;   // scheduled runs submit the ticket themselves (also the NinjaOne field auditAutoSubmit)
         public string LastTechnician = "";
 
         private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("WinFixAudit-SMTP-v1");
@@ -167,6 +168,31 @@ namespace PolarniteAudit
         public string EffectiveSmtpPassword { get { string v = NinjaFields.Value(NinjaFields.SmtpPassword); return v.Length > 0 ? v : SmtpPassword; } }
         public string EffectiveFromAddress { get { string v = NinjaFields.Value(NinjaFields.SmtpFrom); return v.Length > 0 ? v : FromAddress; } }
 
+        /// <summary>
+        /// Whether scheduled runs submit the ticket without a technician. The NinjaOne field auditAutoSubmit
+        /// (true/yes/1 or false/no/0, set per organization or device) wins over Settings.
+        /// </summary>
+        public bool EffectiveAutoSubmit
+        {
+            get
+            {
+                bool? f = AutoSubmitFromNinja;
+                return f.HasValue ? f.Value : AutoSubmit;
+            }
+        }
+
+        /// <summary>The auditAutoSubmit field as true/false, or null when it is empty or not a yes/no value.</summary>
+        public static bool? AutoSubmitFromNinja
+        {
+            get
+            {
+                string v = NinjaFields.Value(NinjaFields.AutoSubmit).Trim().ToLowerInvariant();
+                if (v == "true" || v == "yes" || v == "1" || v == "on") return true;
+                if (v == "false" || v == "no" || v == "0" || v == "off") return false;
+                return null;
+            }
+        }
+
         public static AppSettings Load()
         {
             var s = new AppSettings();
@@ -195,6 +221,7 @@ namespace PolarniteAudit
             s.ScheduleTime = Or(J.Str(o, "ScheduleTime"), "06:00");
             s.KeepRunsMonths = (int)(J.Num(o, "KeepRunsMonths") ?? 6);
             s.LastTechnician = J.Str(o, "LastTechnician");
+            s.AutoSubmit = J.Bool(o, "AutoSubmit") ?? false;
             return s;
         }
 
@@ -208,7 +235,7 @@ namespace PolarniteAudit
                 { "ToAddress", ToAddress }, { "CompanyName", CompanyName }, { "DefaultTenant", DefaultTenant }, { "NinjaHost", NinjaHost }, { "NinjaClientId", NinjaClientId },
                 { "ExpectedAgents", ExpectedAgents }, { "SubjectTemplate", SubjectTemplate }, { "DeepAudit", DeepAudit },
                 { "OnlineUpdateScan", OnlineUpdateScan }, { "ExternalExposureCheck", ExternalExposureCheck }, { "ScheduleDay", ScheduleDay }, { "ScheduleTime", ScheduleTime },
-                { "KeepRunsMonths", KeepRunsMonths }, { "LastTechnician", LastTechnician }
+                { "KeepRunsMonths", KeepRunsMonths }, { "LastTechnician", LastTechnician }, { "AutoSubmit", AutoSubmit }
             });
         }
 

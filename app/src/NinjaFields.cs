@@ -17,6 +17,7 @@ namespace PolarniteAudit
         public const string SmtpFrom = "smtp2goFromAddress";
         public const string ApiClientId = "ninjaApiClientId";
         public const string ApiClientSecret = "ninjaApiClientSecret";
+        public const string AutoSubmit = "auditAutoSubmit";   // true/false: scheduled runs submit the ticket automatically
 
         private static readonly Dictionary<string, string> cache = new Dictionary<string, string>(StringComparer.Ordinal);
         private static readonly Dictionary<string, DateTime> emptySince = new Dictionary<string, DateTime>(StringComparer.Ordinal);

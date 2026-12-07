@@ -27,6 +27,7 @@ namespace PolarniteAudit
                 return;
             }
             object dev = J.Get(n, "Device");
+            a.NinjaDeviceId = J.Str(dev, "id");
             object org = J.Get(n, "Organization");
             string orgName = J.Str(org, "name");
             if (orgName.Length == 0) orgName = J.Str(J.Get(dev, "references", "organization"), "name");
@@ -118,6 +119,14 @@ namespace PolarniteAudit
                 foreach (object s in av)
                 {
                     string state = J.Str(s, "productState"), defs = J.Str(s, "definitionStatus");
+                    if (NoAvProduct(s))
+                    {
+                        // NinjaOne's way of saying no antivirus product is installed or reporting.
+                        avTable.Add("None reported", new Cell("NONE", Severity.Critical), new Cell(defs, Severity.Unknown), J.FormatDateTime(Ninja.Time(J.Get(s, "timestamp"))));
+                        Add("ninja-av-off-" + J.Str(s, "productName"), Severity.Critical, "Security", "No antivirus is installed or reporting (NinjaOne)",
+                            "NinjaOne sees no antivirus product on this server. Huntress is EDR, not antivirus. Install or re-enable antivirus (Defender or the managed product).");
+                        continue;
+                    }
                     bool on = Regex.IsMatch(state, "^(ON|ENABLED|RUNNING)$", RegexOptions.IgnoreCase);
                     bool current = defs.Length == 0 || Regex.IsMatch(defs, "UP.?TO.?DATE|CURRENT", RegexOptions.IgnoreCase);
                     avTable.Add(J.Str(s, "productName"), new Cell(state, on ? Severity.Pass : Severity.Critical), new Cell(defs, current ? Severity.Pass : Severity.Warning), J.FormatDateTime(Ninja.Time(J.Get(s, "timestamp"))));
@@ -135,7 +144,7 @@ namespace PolarniteAudit
                     Add("ninja-av-threats", Severity.Critical, "Security", J.Plural(open.Count, "antivirus threat is", "antivirus threats are") + " not resolved (NinjaOne)",
                         string.Join("; ", open.Take(4).Select(t => J.Str(t, "name") + " (" + J.Str(t, "status").ToLowerInvariant() + ")").ToArray()) + ".");
                 ninjaAvLine = av.Count > 0
-                    ? string.Join(", ", av.Select(s => J.Str(s, "productName") + " " + J.Str(s, "productState").ToLowerInvariant()).ToArray()) + "; " +
+                    ? string.Join(", ", av.Select(s => NoAvProduct(s) ? "no antivirus reported" : J.Str(s, "productName") + " " + J.Str(s, "productState").ToLowerInvariant()).ToArray()) + "; " +
                       (open.Count > 0 ? open.Count + " unresolved threat(s)" : threats.Count > 0 ? threats.Count + " threat(s) in 30 days, all resolved" : "no threats in 30 days") + " (NinjaOne)"
                     : null;
                 ninjaAvOk = open.Count == 0 && av.All(s => Regex.IsMatch(J.Str(s, "productState"), "^(ON|ENABLED|RUNNING)$", RegexOptions.IgnoreCase));
@@ -157,6 +166,14 @@ namespace PolarniteAudit
 
         private string ninjaAvLine;
         private bool ninjaAvOk;
+
+        /// <summary>NinjaOne returns a row with product "NONE" (or no name) when no antivirus is installed.</summary>
+        private static bool NoAvProduct(object s)
+        {
+            string name = J.Str(s, "productName").Trim(), state = J.Str(s, "productState").Trim();
+            return name.Length == 0 || string.Equals(name, "NONE", StringComparison.OrdinalIgnoreCase) ||
+                   (string.Equals(state, "NONE", StringComparison.OrdinalIgnoreCase) && name.Length == 0);
+        }
 
         private static bool NinjaThreatOpen(object t)
         {

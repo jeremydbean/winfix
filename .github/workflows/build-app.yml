@@ -1,0 +1,112 @@
+# Builds PolarniteServerAuditTool.exe on Windows with the .NET Framework compiler (the same build.ps1 a technician
+# runs), tests it, and commits app/dist/PolarniteServerAuditTool.exe + latest.json back to the branch, so the exe in
+# the repository always matches the source. Servers update from app/dist on main.
+name: Build Server Audit Tool
+
+on:
+  push:
+    paths:
+      - 'app/src/**'
+      - 'app/build.ps1'
+      - 'app/app.manifest'
+      - 'app/assets/**'
+      - 'app/tests/**'
+      - 'Export-WinFixAudit.ps1'
+      - '.github/workflows/build-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-app-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Is the committed exe older than the source?
+        id: check
+        shell: pwsh
+        run: |
+          $src  = git log -1 --format=%ct -- app/src app/build.ps1 app/app.manifest app/assets Export-WinFixAudit.ps1
+          $dist = git log -1 --format=%ct -- app/dist/PolarniteServerAuditTool.exe
+          $stale = (-not $dist) -or ([int64]$src -gt [int64]$dist) -or ('${{ github.event_name }}' -eq 'workflow_dispatch')
+          "stale=$($stale.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          Write-Host "source commit time $src, exe commit time $dist, rebuild: $stale"
+
+      - name: Build (release)
+        shell: powershell
+        run: .\app\build.ps1
+
+      - name: Build (test, no admin prompt)
+        shell: powershell
+        run: .\app\build.ps1 -AsInvoker -Output "$env:RUNNER_TEMP\t\app.exe"
+
+      - name: Test - render sample reports through the submit path
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location app
+          .\tests\New-SampleAudit.ps1 -PreviousMonth
+          .\tests\New-SampleAudit.ps1
+          $env:POLARNITE_AUDIT_DATA = "$env:RUNNER_TEMP\d1"
+          $reports = @(Get-ChildItem .\tests\sample\*.json | Where-Object { $_.Name -notlike '*.ninja.json' } | Sort-Object Name)
+          $out = "$env:RUNNER_TEMP\render"
+          $p = Start-Process "$env:RUNNER_TEMP\t\app.exe" -ArgumentList '--render', "`"$($reports[1].FullName)`"", "`"$out`"", "`"$($reports[0].FullName)`"" -Wait -PassThru
+          Get-Content "$out\render-result.txt" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "--render exited $($p.ExitCode)" }
+          if (-not (Get-ChildItem "$out\mail" -Filter *.eml)) { throw 'No .eml written by the submit path.' }
+          if (-not (Select-String -Path "$out\email.txt" -Pattern 'AUDIT-META server=' -Quiet)) { throw 'Email text has no AUDIT-META footer.' }
+
+      - name: Test - unattended --auto run on this runner
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $data = "$env:RUNNER_TEMP\d2"
+          New-Item -ItemType Directory -Force -Path $data | Out-Null
+          # Skip the online Windows Update scan to keep the run short.
+          '{ "OnlineUpdateScan": false, "SmtpHost": "relay.example.invalid" }' | Set-Content "$data\settings.json" -Encoding ASCII
+          $env:POLARNITE_AUDIT_DATA = $data
+          $mail = "$env:RUNNER_TEMP\auto-mail"
+          $run = {
+            param($summary, $expected)
+            $p = Start-Process "$env:RUNNER_TEMP\t\app.exe" -ArgumentList '--auto', '--source', 'CI', '--pickup', "`"$mail`"", '--summary', "`"$summary`"" -Wait -PassThru
+            Write-Host "--- exit $($p.ExitCode)"; Get-Content $summary -ErrorAction SilentlyContinue
+            if ($p.ExitCode -ne $expected) { Get-Content "$data\logs\*.log" -Tail 40 -ErrorAction SilentlyContinue; throw "--auto exited $($p.ExitCode), expected $expected" }
+          }
+          & $run "$env:RUNNER_TEMP\auto1.txt" 0
+          if (-not (Select-String -Path "$env:RUNNER_TEMP\auto1.txt" -Pattern '\| SUBMITTED \|' -Quiet)) { throw 'First --auto run did not submit.' }
+          if (-not (Get-ChildItem $mail -Filter *.eml)) { throw 'No .eml written by --auto.' }
+          # Second run in the same month must not send a duplicate ticket.
+          & $run "$env:RUNNER_TEMP\auto2.txt" 2
+
+      - name: Upload build and test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-audit-tool
+          path: |
+            app/dist/PolarniteServerAuditTool.exe
+            app/dist/latest.json
+            ${{ runner.temp }}/render
+            ${{ runner.temp }}/auto-mail
+            ${{ runner.temp }}/auto*.txt
+            ${{ runner.temp }}/d2/logs
+
+      - name: Commit the built exe
+        if: github.event_name == 'workflow_dispatch' || steps.check.outputs.stale == 'true'
+        shell: pwsh
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add app/dist/PolarniteServerAuditTool.exe app/dist/latest.json
+          if (git diff --cached --quiet) { Write-Host 'Nothing to commit.'; exit 0 }
+          git commit -m "Build PolarniteServerAuditTool.exe from ${{ github.sha }} [skip ci]"
+          git push origin HEAD:${{ github.ref_name }}
